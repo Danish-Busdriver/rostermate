@@ -56,6 +56,30 @@ from wizard import FIRST_RUN_TEMPLATE, WIZARD_PREFERENCES_TEMPLATE
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "rostermate-dev-secret-change-me")
 
+# Hver start af appen åbner en ny fane. Den nye fane beder ældre faner for samme profil om at lukke.
+# Browseren tillader kun en fane at lukke sig selv uden sidehistorik; ellers vises en besked i stedet.
+app.jinja_env.globals["single_tab_script"] = Markup(
+    """<script>
+(() => {
+  if (!window.BroadcastChannel) return;
+  const channel = new BroadcastChannel('rostermate-fane-' + location.pathname.split('/')[1]);
+  channel.onmessage = () => {
+    window.close();
+    setTimeout(() => {
+      if (document.getElementById('rostermate-old-tab')) return;
+      const note = document.createElement('div');
+      note.id = 'rostermate-old-tab';
+      note.setAttribute('role', 'status');
+      note.textContent = 'RosterMate er åbnet i en nyere fane. Du kan lukke denne fane.';
+      note.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:1000;padding:0.75rem;background:#14213d;color:#fff;text-align:center;font:inherit;';
+      document.body.prepend(note);
+    }, 300);
+  };
+  channel.postMessage('ny-fane');
+})();
+</script>"""
+)
+
 BASE_DIR = Path(__file__).resolve().parent
 
 
@@ -85,7 +109,7 @@ CHANGES_PATH = OUTPUT_DIR / "changes.json"
 ICS_PATH = OUTPUT_DIR / "vagter.ics"
 ERROR_LOG_PATH = STORAGE_ROOT / "logs" / "errors.jsonl"
 LOCAL_TIMEZONE = "Europe/Copenhagen"
-APP_VERSION = "1.18.0"
+APP_VERSION = "1.18.1"
 SYNC_LOCKS: dict[str, threading.Lock] = {}
 SYNC_LOCKS_GUARD = threading.Lock()
 
@@ -1861,6 +1885,7 @@ def home() -> Any:
                 <div class="notice">{{ notice }}</div>
                 {% endif %}
             </form>
+            {{ single_tab_script }}
         </body>
         </html>
         """,
@@ -3055,6 +3080,7 @@ def index(driver_id: str) -> str:
                     RosterMate {{ software.version }} · commit {{ software.commit }} · software opdateret {{ software.updated_at }}
                 </div>
             </div>
+            {{ single_tab_script }}
         </body>
         </html>
         """,
