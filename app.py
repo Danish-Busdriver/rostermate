@@ -115,7 +115,20 @@ SYNC_LOCKS_GUARD = threading.Lock()
 
 
 def telemetry_client() -> TelemetryClient:
+    if sys.platform == "darwin" and not os.environ.get("ROSTERMATE_HOME", "").strip():
+        storage_root = Path.home() / "Library" / "Application Support" / "RosterMate"
+        return TelemetryClient(
+            storage_root, BASE_DIR, APP_VERSION, legacy_state_path=DATA_DIR.parent / "telemetry.json"
+        )
     return TelemetryClient(DATA_DIR.parent, BASE_DIR, APP_VERSION)
+
+
+def prepare_telemetry_state() -> None:
+    try:
+        telemetry_client().load_state()
+    except (OSError, RuntimeError) as exc:
+        record_error(ERROR_LOG_PATH, "telemetry", exc)
+        print(f"[RosterMate telemetry] {exc}", file=sys.stderr, flush=True)
 
 
 def enqueue_sync_heartbeat() -> threading.Thread:
@@ -4425,5 +4438,6 @@ def error_report(driver_id: str) -> Response:
 
 
 if __name__ == "__main__":
+    prepare_telemetry_state()
     start_automatic_sync_worker()
     app.run(host=os.environ.get("ROSTERMATE_HOST", "0.0.0.0"), port=application_port(), debug=False, use_reloader=False)

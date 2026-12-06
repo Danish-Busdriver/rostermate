@@ -442,6 +442,7 @@ def test_calendar_subscription_address_prefers_public_https_url():
 
 
 def test_settings_save_public_calendar_address(tmp_path, monkeypatch):
+    monkeypatch.setenv("ROSTERMATE_HOME", str(tmp_path))
     monkeypatch.setattr(app_module, "DATA_DIR", tmp_path / "data")
     monkeypatch.setattr(app_module, "BACKUP_DIR", tmp_path / "backups")
     monkeypatch.setattr(app_module, "OUTPUT_DIR", tmp_path / "output")
@@ -818,6 +819,7 @@ def test_initial_sync_never_replaces_existing_events_with_empty_fetch(tmp_path):
 
 
 def test_settings_route_persists_selfservice_credentials(tmp_path, monkeypatch):
+    monkeypatch.setenv("ROSTERMATE_HOME", str(tmp_path))
     monkeypatch.setattr(app_module, "BASE_DIR", tmp_path)
     monkeypatch.setattr(app_module, "DATA_DIR", tmp_path / "data")
     monkeypatch.setattr(app_module, "BACKUP_DIR", tmp_path / "backups")

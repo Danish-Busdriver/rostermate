@@ -30,10 +30,11 @@ if [ -f "$SCRIPT_DIR/telemetry_runtime_config.py" ]; then
   cp "$SCRIPT_DIR/telemetry_runtime_config.py" "$PAYLOAD_DIR/telemetry_runtime_config.py"
 fi
 rm -rf "$PAYLOAD_DIR/.venv" "$PAYLOAD_DIR/data" "$PAYLOAD_DIR/output" \
-  "$PAYLOAD_DIR/backups" "$PAYLOAD_DIR/.pytest_cache" "$PAYLOAD_DIR/dist" \
+  "$PAYLOAD_DIR/backups" "$PAYLOAD_DIR/logs" "$PAYLOAD_DIR/.pytest_cache" "$PAYLOAD_DIR/dist" \
   "$PAYLOAD_DIR/.github" "$PAYLOAD_DIR/tests" "$PAYLOAD_DIR/installer" \
   "$PAYLOAD_DIR/scripts" "$PAYLOAD_DIR/telemetry-server"
-rm -f "$PAYLOAD_DIR/.env" "$PAYLOAD_DIR/.DS_Store"
+rm -f "$PAYLOAD_DIR/.env" "$PAYLOAD_DIR/.DS_Store" \
+  "$PAYLOAD_DIR/telemetry.json" "$PAYLOAD_DIR/telemetry.json.tmp"
 rm -f "$PAYLOAD_DIR/AGENTS.md" "$PAYLOAD_DIR/windows_launcher.py" \
   "$PAYLOAD_DIR/install-windows.cmd" "$PAYLOAD_DIR/install-windows.ps1" \
   "$PAYLOAD_DIR/run-windows.cmd" "$PAYLOAD_DIR/run-windows.ps1" \

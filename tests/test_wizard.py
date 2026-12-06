@@ -377,6 +377,7 @@ def test_relogin_url_opens_login_controls_for_completed_profile(tmp_path, monkey
 
 
 def test_settings_page_contains_installation_port(tmp_path, monkeypatch):
+    monkeypatch.setenv("ROSTERMATE_HOME", str(tmp_path))
     monkeypatch.setattr(app_module, "DATA_DIR", tmp_path / "data")
     monkeypatch.setattr(app_module, "BACKUP_DIR", tmp_path / "backups")
     monkeypatch.setattr(app_module, "OUTPUT_DIR", tmp_path / "output")
@@ -400,6 +401,7 @@ def test_settings_page_contains_installation_port(tmp_path, monkeypatch):
 
 
 def test_settings_can_change_installation_port(tmp_path, monkeypatch):
+    monkeypatch.setenv("ROSTERMATE_HOME", str(tmp_path))
     monkeypatch.setattr(app_module, "DATA_DIR", tmp_path / "data")
     monkeypatch.setattr(app_module, "BACKUP_DIR", tmp_path / "backups")
     monkeypatch.setattr(app_module, "OUTPUT_DIR", tmp_path / "output")

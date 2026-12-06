@@ -15,6 +15,7 @@ import requests
 
 USER_AGENT_TEMPLATE = "RosterMate-Telemetry/{version} (+https://github.com/Danish-Busdriver/rostermate)"
 MAX_REPORT_CHARS = 200_000
+_STATE_LOCK = threading.RLock()
 
 
 def _utc_now() -> datetime:
@@ -59,27 +60,41 @@ def load_runtime_config(base_dir: Path) -> dict[str, str]:
 
 
 class TelemetryClient:
-    def __init__(self, storage_root: Path, base_dir: Path, version: str) -> None:
+    def __init__(
+        self, storage_root: Path, base_dir: Path, version: str, *, legacy_state_path: Path | None = None
+    ) -> None:
         self.state_path = storage_root / "telemetry.json"
+        self.legacy_state_path = legacy_state_path
         self.base_dir = base_dir
         self.version = version
-        self._lock = threading.Lock()
+        self._lock = _STATE_LOCK
 
     def load_state(self) -> dict[str, Any]:
-        try:
-            loaded = json.loads(self.state_path.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                loaded.setdefault("enabled", True)
-                return loaded
-        except (OSError, json.JSONDecodeError):
-            pass
-        return {"enabled": True}
+        with self._lock:
+            path = self.state_path
+            if not path.exists():
+                if self.legacy_state_path is None or not self.legacy_state_path.exists():
+                    return {"enabled": True}
+                path = self.legacy_state_path
+            try:
+                loaded = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise RuntimeError("Den gemte telemetri-status kunne ikke læses.") from exc
+            if not isinstance(loaded, dict) or (
+                "enabled" in loaded and not isinstance(loaded["enabled"], bool)
+            ):
+                raise RuntimeError("Den gemte telemetri-status er ugyldig.")
+            loaded.setdefault("enabled", True)
+            if path != self.state_path:
+                self.save_state(loaded)
+            return loaded
 
     def save_state(self, state: dict[str, Any]) -> None:
-        self.state_path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = self.state_path.with_suffix(".json.tmp")
-        temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-        temporary.replace(self.state_path)
+        with self._lock:
+            self.state_path.parent.mkdir(parents=True, exist_ok=True)
+            temporary = self.state_path.with_suffix(".json.tmp")
+            temporary.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+            temporary.replace(self.state_path)
 
     def set_enabled(self, enabled: bool) -> dict[str, Any]:
         with self._lock:

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from pathlib import Path
 
 import app as app_module
+import pytest
 import telemetry as telemetry_module
 from telemetry import TelemetryClient
 
@@ -42,6 +45,75 @@ def test_explicit_telemetry_opt_out_is_preserved(tmp_path, monkeypatch):
 
     assert client.load_state()["enabled"] is False
     assert client.send_heartbeat() is False
+
+
+def test_legacy_identity_and_opt_out_survive_update(tmp_path, monkeypatch):
+    legacy = tmp_path / "old" / "telemetry.json"
+    legacy.parent.mkdir()
+    state = {"installation_id": "existing-id", "enabled": False}
+    legacy.write_text(json.dumps(state), encoding="utf-8")
+    client = TelemetryClient(tmp_path / "new", tmp_path, "2", legacy_state_path=legacy)
+    monkeypatch.setattr(telemetry_module.requests, "post", lambda *args, **kwargs: pytest.fail("Opted out"))
+
+    assert client.load_state() == state
+    assert client.send_heartbeat() is False
+    assert json.loads(legacy.read_text(encoding="utf-8")) == state
+    assert client.set_enabled(True)["installation_id"] == "existing-id"
+    assert TelemetryClient(tmp_path / "new", tmp_path, "3", legacy_state_path=legacy).load_state()["installation_id"] == "existing-id"
+
+
+def test_corrupt_legacy_identity_is_not_silently_reset(tmp_path):
+    legacy = tmp_path / "old.json"
+    legacy.write_text("{bad json", encoding="utf-8")
+    client = TelemetryClient(tmp_path / "new", tmp_path, "2", legacy_state_path=legacy)
+    with pytest.raises(RuntimeError, match="telemetri"):
+        client.load_state()
+    assert not client.state_path.exists()
+
+
+def test_current_identity_takes_precedence_over_legacy(tmp_path):
+    legacy = tmp_path / "old.json"
+    legacy.write_text('{"installation_id":"old","enabled":true}', encoding="utf-8")
+    client = TelemetryClient(tmp_path, tmp_path, "2", legacy_state_path=legacy)
+    client.state_path.write_text('{"installation_id":"new","enabled":false}', encoding="utf-8")
+    assert client.load_state() == {"installation_id": "new", "enabled": False}
+
+
+def test_startup_migrates_state_without_sending_data(tmp_path, monkeypatch):
+    legacy = tmp_path / "old.json"
+    legacy.write_text('{"installation_id":"existing-id","enabled":false}', encoding="utf-8")
+    client = TelemetryClient(tmp_path / "new", tmp_path, "2", legacy_state_path=legacy)
+    monkeypatch.setattr(app_module, "telemetry_client", lambda: client)
+    monkeypatch.setattr(telemetry_module.requests, "post", lambda *args, **kwargs: pytest.fail("Startup sent data"))
+    app_module.prepare_telemetry_state()
+    assert json.loads(client.state_path.read_text(encoding="utf-8"))["installation_id"] == "existing-id"
+
+
+def test_concurrent_clients_keep_one_identity(tmp_path, monkeypatch):
+    monkeypatch.setenv("ROSTERMATE_TELEMETRY_URL", "https://example.invalid/heartbeat")
+    monkeypatch.setenv("ROSTERMATE_TELEMETRY_KEY", "test-key")
+    sent = []
+    monkeypatch.setattr(telemetry_module.requests, "post", lambda *args, **kwargs: sent.append(kwargs["json"]["installation_id"]) or FakeResponse())
+    clients = [TelemetryClient(tmp_path, tmp_path, "2") for _ in range(12)]
+    with ThreadPoolExecutor(max_workers=12) as executor:
+        assert all(executor.map(lambda client: client.send_heartbeat(), clients))
+    assert len(set(sent)) == 1
+    assert clients[0].load_state()["installation_id"] == sent[0]
+
+
+def test_platform_identity_locations(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_module, "DATA_DIR", tmp_path / "old" / "data")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    monkeypatch.delenv("ROSTERMATE_HOME", raising=False)
+    monkeypatch.setattr(app_module.sys, "platform", "darwin")
+    client = app_module.telemetry_client()
+    assert client.state_path == tmp_path / "home/Library/Application Support/RosterMate/telemetry.json"
+    assert client.legacy_state_path == tmp_path / "old/telemetry.json"
+    monkeypatch.setenv("ROSTERMATE_HOME", str(tmp_path / "old"))
+    assert app_module.telemetry_client().state_path == tmp_path / "old/telemetry.json"
+    monkeypatch.delenv("ROSTERMATE_HOME")
+    monkeypatch.setattr(app_module.sys, "platform", "win32")
+    assert app_module.telemetry_client().state_path == tmp_path / "old/telemetry.json"
 
 
 def test_heartbeat_contains_only_anonymous_installation_fields(tmp_path, monkeypatch):
@@ -92,6 +164,7 @@ def test_completed_sync_enqueues_heartbeat_on_success_and_failure(monkeypatch):
 
 
 def test_settings_page_explains_consent_and_persists_choice(tmp_path, monkeypatch):
+    monkeypatch.setenv("ROSTERMATE_HOME", str(tmp_path))
     monkeypatch.setattr(app_module, "BASE_DIR", tmp_path)
     monkeypatch.setattr(app_module, "DATA_DIR", tmp_path / "data")
     monkeypatch.setattr(app_module, "BACKUP_DIR", tmp_path / "backups")

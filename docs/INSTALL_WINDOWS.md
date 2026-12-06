@@ -126,6 +126,8 @@ Windows gemmer brugerdata uden for Git-repositoryet:
 
 Placeringen kan tilsidesættes med miljøvariablen `ROSTERMATE_HOME` på både Windows og macOS.
 
+Installations-ID og fravalg af anonym statistik gemmes i `%LOCALAPPDATA%\RosterMate\telemetry.json` og bevares ved opdatering. Hvis `ROSTERMATE_HOME` er angivet, gemmes tilstanden dér.
+
 ## Afinstallation
 
 Brug en af disse muligheder:

@@ -9,6 +9,7 @@ coverage/
 .pytest_cache/
 data/
 backups/
+logs/
 output/
 dist/
 Caddyfile.local
@@ -16,6 +17,8 @@ rostermate-tray.pid
 release_update.json
 release_update.json.tmp
 telemetry-config.json
+telemetry.json
+telemetry.json.tmp
 telemetry_runtime_config.py
 telemetry-server/config.php
 simply-ftp.json
