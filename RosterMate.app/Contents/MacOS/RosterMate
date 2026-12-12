@@ -6,6 +6,20 @@ APP_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 LOG_FILE="$HOME/Library/Logs/RosterMate.log"
 mkdir -p "$(dirname "$LOG_FILE")"
 
+if [ "${ROSTERMATE_LAUNCHER_LOCKED:-}" != "1" ]; then
+  lock_dir="$HOME/Library/Application Support/RosterMate"
+  mkdir -p "$lock_dir"
+  if /usr/bin/lockf -s -t 0 -k "$lock_dir/launcher.lock" /usr/bin/env ROSTERMATE_LAUNCHER_LOCKED=1 "$0" "$@"; then
+    exit 0
+  else
+    lock_status=$?
+    if [ "$lock_status" -eq 75 ]; then
+      exit 0
+    fi
+    exit "$lock_status"
+  fi
+fi
+
 if [ ! -x "$APP_ROOT/.venv/bin/python3" ]; then
   osascript -e 'display notification "Første installation kan tage et par minutter" with title "RosterMate installerer"' >/dev/null 2>&1 || true
   if ! (
