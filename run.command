@@ -1,6 +1,20 @@
 #!/bin/bash
 set -e
 
+if [ "${ROSTERMATE_LAUNCHER_LOCKED:-}" != "1" ]; then
+  lock_dir="$HOME/Library/Application Support/RosterMate"
+  mkdir -p "$lock_dir"
+  if /usr/bin/lockf -s -t 0 -k "$lock_dir/launcher.lock" /usr/bin/env ROSTERMATE_LAUNCHER_LOCKED=1 "$0" "$@"; then
+    exit 0
+  else
+    lock_status=$?
+    if [ "$lock_status" -eq 75 ]; then
+      exit 0
+    fi
+    exit "$lock_status"
+  fi
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR"
 
